@@ -1,51 +1,50 @@
 # RepoPilot AI
 
-A browser-based GitHub repository explorer and preview workspace, with GitHub-native CI checks and a staged path toward secure multi-language execution.
+A GitHub-link-driven repository understanding and developer workspace. Paste a public repository URL, inspect its files, discover project tools/manifests, and get a project-specific run/test plan in one place.
 
-## Current capabilities
-
-- Import a public GitHub repository URL through the GitHub REST API.
-- Browse and inspect supported text/source files.
-- Basic extension and framework hints.
+## Current workspace capabilities
+- Import a public GitHub repository URL using the GitHub REST API.
+- Browse and inspect supported text/source files and search the loaded file list.
+- Detect common project manifests and technology hints.
+- Build a repository tool inventory from package.json scripts, Python manifests, Docker/Compose, Makefile, Go, Rust, Java, PHP, notebooks, HTML entry points, and GitHub Actions workflows.
+- Show project scripts and suggested setup/build/test commands in the Tool Map tab.
 - Static HTML preview in a restricted iframe.
-- Python execution through Pyodide in the browser (internet required; not a security boundary).
-- External launch links for GitHub.dev, GitHub Codespaces, StackBlitz, Replit, and developer utilities.
+- Limited Python execution through Pyodide in the browser (internet required; not a security boundary).
+- External workspace launch options for GitHub.dev, Codespaces, StackBlitz and Replit where compatible.
 - Export imported text files as ZIP.
-- GitHub Actions workflow for frontend/backend smoke checks.
-- GitHub Pages deployment workflow (publishes from `main` after Pages is configured to use GitHub Actions).
+- GitHub Actions smoke checks and a GitHub Pages deployment workflow.
+
+## Intended user flow
+1. Paste a public GitHub repository URL.
+2. RepoPilot imports the repository tree and supported text files.
+3. Select Analyze or Tool Map to see detected technologies, manifests, scripts, and suggested commands.
+4. Select Preview for compatible static HTML, or Run Project to open a suitable workspace/runtime path.
+5. Execute build/test commands only in a compatible runtime and inspect its real output there.
+
+Tool Map commands are recommendations; they are not silently executed by the static website. The UI distinguishes detection, preview, execution, build, and test.
+
+## Runtime and security boundary
+This version is not yet a universal code execution service. Static HTML can be previewed in the browser. Compatible Python files can be run with Pyodide, which executes in the user's browser and is not a hardened sandbox. Node/React/Vite/Next and other project types are routed to compatible external workspaces; those external launches are not proof that a project successfully built or ran.
+
+The backend API scaffold deliberately keeps job execution disabled and returns 503 EXECUTION_NOT_CONFIGURED. No repository code is executed by that API. Do not run untrusted or sensitive repositories in the browser workspace.
+
+GitHub Pages is static hosting. GitHub Actions runners are temporary CI jobs, not a persistent interactive terminal or API service. A secure universal runner requires a separately deployed, isolated worker (or a local runner controlled by the user), with authorization, resource quotas, network restrictions, cancellation, cleanup, and security testing.
 
 ## GitHub-only operating model
-
-The static app is hosted by GitHub Pages. GitHub Actions provides repository CI and static-site deployment. GitHub.dev/Codespaces are optional GitHub-hosted development workspaces and may require sign-in, account eligibility, quotas, or paid usage.
-
-GitHub Pages is static hosting. It does **not** host a persistent Node API, Docker daemon, interactive terminal service, database, or always-on job queue. A GitHub Actions runner is an ephemeral CI job runner, not a backend service for browser requests.
-
-## Execution and security boundary
-
-This repository does **not** yet provide a secure universal runtime. The backend API scaffold deliberately keeps job execution disabled and returns `503 EXECUTION_NOT_CONFIGURED`. No repository code is executed by that API. React/Node builds, backend services, compiled languages, mobile apps, and OS-specific tools need an appropriate runtime/workspace.
-
-Do not use browser-side execution for untrusted or sensitive repositories. Pyodide runs inside the browser page and is not equivalent to a hardened sandbox. The HTML preview uses a sandboxed iframe, but that alone does not make every imported asset trustworthy. External launchers may require accounts, setup, and compatible plans.
+The static app can be hosted on GitHub Pages. GitHub Actions provides CI and static-site deployment. GitHub.dev/Codespaces are optional development workspaces and may require sign-in, account eligibility, quotas, or paid usage. See Deployment docs.
 
 ## Development and checks
+Open index.html in a modern browser or serve the repository with a local static web server. Internet access is required for GitHub imports and browser runtime libraries.
 
-Open `index.html` in a modern browser or serve the repository with a local static web server. Internet access is needed for GitHub imports and browser runtime libraries.
+CI currently performs backend JavaScript syntax validation, package metadata validation, and frontend structure/inline-JavaScript smoke checks. These are not full end-to-end browser tests.
 
-GitHub Actions runs:
-- Backend JavaScript syntax validation.
-- Backend package metadata validation.
-- Frontend required-element and inline-JavaScript syntax smoke checks.
-- GitHub Pages artifact preparation and deployment from `main`.
+## Remaining release gates
+- Configure GitHub Pages source as GitHub Actions and merge the reviewed PR before deployment from main.
+- Complete desktop/mobile browser QA and real repository compatibility testing.
+- Implement a separately isolated execution worker or opt-in local runner.
+- Add real build/test job status, logs, cancellation, cleanup, authentication, quotas, and integration tests before claiming universal execution.
 
-## Remaining work
-
-- Configure GitHub Pages source as **GitHub Actions** in repository Settings.
-- Merge the reviewed deployment workflow into `main) before the main-branch deployment can publish.
-- Complete browser QA on desktop and mobile.
-- Design and implement an explicitly authorized, isolated execution model. GitHub Pages alone cannot provide this service.
-- Add actual integration tests and verified runtime support before advertising more languages as executable.
-
-See [Architecture](docs/ARCHITECTURE.md), [Security](docs/SECURITY.md), [Runtime Support](docs/RUNTIME-SUPPORT.md), and [Deployment](docs/DEPLOYMENT.md).
+See Architecture, Security, Runtime Support, Tool Discovery, and Deployment docs.
 
 ## Secrets
-
 Never put provider keys, GitHub tokens, API tokens, or other secrets in frontend JavaScript or a public repository.
