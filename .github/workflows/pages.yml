@@ -1,7 +1,7 @@
 name: Deploy RepoPilot AI to GitHub Pages
 on:
   push:
-    branches: [main]
+    branches: [main, feature/secure-universal-runner]
   workflow_dispatch:
 permissions:
   contents: read
@@ -27,7 +27,7 @@ jobs:
         with:
           path: .
   deploy:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feature/secure-universal-runner'
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
