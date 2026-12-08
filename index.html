@@ -50,9 +50,11 @@ function select(p){chosen=p;$("code").innerHTML='<div class="muted">'+esc(p)+'</
 async function importRepo(fromValue){
  const input=(fromValue||$("url").value).trim();
  $("url").value=input;
- const match=input.match(/(?:https?:\\/\\/)?(?:www\\.)?github\\.com\\/([^/]+)\\/([^/#?]+)/i);
- if(!match){msg("Invalid GitHub URL. Use https://github.com/owner/repository");return}
- const owner=decodeURIComponent(match[1]),name=decodeURIComponent(match[2].replace(/\\.git$/i,""));
+ let parsed;try{parsed=new URL(input.includes("://")?input:"https://"+input)}catch{msg("Invalid GitHub URL. Use https://github.com/owner/repository");return}
+ if(!["github.com","www.github.com"].includes(parsed.hostname.toLowerCase())){msg("Invalid host. Please use a github.com repository URL.");return}
+ const parts=parsed.pathname.split("/").filter(Boolean);
+ if(parts.length<2){msg("Repository URL must include owner and repository name.");return}
+ const owner=decodeURIComponent(parts[0]),name=decodeURIComponent(parts[1].replace(/\.git$/i,""));
  meta={owner,name,branch:""};
  files.clear();chosen="";
  $("count").textContent="—";$("size").textContent="—";$("langs").textContent="—";
