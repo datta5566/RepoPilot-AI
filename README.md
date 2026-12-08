@@ -1,42 +1,51 @@
 # RepoPilot AI
 
-A browser-based GitHub repository explorer and preview tool, with a staged path toward secure multi-language execution.
+A browser-based GitHub repository explorer and preview workspace, with GitHub-native CI checks and a staged path toward secure multi-language execution.
 
 ## Current capabilities
 
 - Import a public GitHub repository URL through the GitHub REST API.
-- Browse and inspect selected text/source files.
+- Browse and inspect supported text/source files.
 - Basic extension and framework hints.
 - Static HTML preview in a restricted iframe.
 - Python execution through Pyodide in the browser (internet required; not a security boundary).
-- External launch links for StackBlitz, GitHub Codespaces, Replit, and developer utilities.
+- External launch links for GitHub.dev, GitHub Codespaces, StackBlitz, Replit, and developer utilities.
 - Export imported text files as ZIP.
+- GitHub Actions workflow for frontend/backend smoke checks.
+- GitHub Pages deployment workflow (publishes from `main` after Pages is configured to use GitHub Actions).
 
-## Important execution boundary
+## GitHub-only operating model
 
-The current GitHub Pages/browser deployment is **not** a secure universal runtime. It does not host Docker containers, a backend job queue, package installation services, or isolated build workers. React/Node, backend services, compiled languages, mobile apps, and OS-specific tools cannot be reliably run inside this static page. External launchers may require accounts, setup, and compatible plans.
+The static app is hosted by GitHub Pages. GitHub Actions provides repository CI and static-site deployment. GitHub.dev/Codespaces are optional GitHub-hosted development workspaces and may require sign-in, account eligibility, quotas, or paid usage.
 
-Do not use browser-side execution for untrusted or sensitive repositories. Pyodide runs inside the browser page and is not equivalent to a hardened server sandbox. The HTML preview uses a sandboxed iframe, but that alone does not make every imported asset trustworthy.
+GitHub Pages is static hosting. It does **not** host a persistent Node API, Docker daemon, interactive terminal service, database, or always-on job queue. A GitHub Actions runner is an ephemeral CI job runner, not a backend service for browser requests.
 
-## Roadmap
+## Execution and security boundary
 
-1. Browser UX and repository import hardening.
-2. Backend API, authenticated jobs, and per-job workspace.
-3. Disposable isolated execution workers for approved runtimes.
-4. Runtime images, dependency caching, resource quotas, and live logs.
-5. Security scanning, audit events, retention controls, and admin policy.
-6. End-to-end tests and deployment hardening.
+This repository does **not** yet provide a secure universal runtime. The backend API scaffold deliberately keeps job execution disabled and returns `503 EXECUTION_NOT_CONFIGURED`. No repository code is executed by that API. React/Node builds, backend services, compiled languages, mobile apps, and OS-specific tools need an appropriate runtime/workspace.
 
-See [Architecture](docs/ARCHITECTURE.md), [Security](docs/SECURITY.md), and [Runtime Support](docs/RUNTIME-SUPPORT.md).
+Do not use browser-side execution for untrusted or sensitive repositories. Pyodide runs inside the browser page and is not equivalent to a hardened sandbox. The HTML preview uses a sandboxed iframe, but that alone does not make every imported asset trustworthy. External launchers may require accounts, setup, and compatible plans.
 
-## Deployment status
-
-The static frontend can be hosted on GitHub Pages. A real execution backend must be deployed separately; never put provider keys, GitHub tokens, or other secrets in frontend JavaScript or a public repository.
-
-## Development
+## Development and checks
 
 Open `index.html` in a modern browser or serve the repository with a local static web server. Internet access is needed for GitHub imports and browser runtime libraries.
 
-## License
+GitHub Actions runs:
+- Backend JavaScript syntax validation.
+- Backend package metadata validation.
+- Frontend required-element and inline-JavaScript syntax smoke checks.
+- GitHub Pages artifact preparation and deployment from `main`.
 
-Add or confirm a license before redistributing this project.
+## Remaining work
+
+- Configure GitHub Pages source as **GitHub Actions** in repository Settings.
+- Merge the reviewed deployment workflow into `main) before the main-branch deployment can publish.
+- Complete browser QA on desktop and mobile.
+- Design and implement an explicitly authorized, isolated execution model. GitHub Pages alone cannot provide this service.
+- Add actual integration tests and verified runtime support before advertising more languages as executable.
+
+See [Architecture](docs/ARCHITECTURE.md), [Security](docs/SECURITY.md), [Runtime Support](docs/RUNTIME-SUPPORT.md), and [Deployment](docs/DEPLOYMENT.md).
+
+## Secrets
+
+Never put provider keys, GitHub tokens, API tokens, or other secrets in frontend JavaScript or a public repository.
