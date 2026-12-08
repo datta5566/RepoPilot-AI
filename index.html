@@ -47,7 +47,70 @@ function msg(t){$("status").textContent=t}function esc(s){return String(s).repla
 function stats(){let n=[...files.keys()],bytes=[...files.values()].reduce((a,x)=>a+x.length,0),l=[...new Set(n.map(x=>x.split(".").pop().toLowerCase()).filter(x=>["html","css","js","ts","py","java","jsx","tsx","json"].includes(x)))];$("count").textContent=n.length;$("size").textContent=(bytes/1024).toFixed(1)+" KB";$("langs").textContent=l.join(", ")||"—";$("state").textContent="Loaded"}
 function tree(){let q=$("filter").value.toLowerCase();$("tree").innerHTML=[...files.keys()].filter(x=>x.toLowerCase().includes(q)).sort().map(x=>'<div class="file '+(x===chosen?"active":"")+'" data-file="'+esc(x)+'">📄 '+esc(x)+'</div>').join("")||"No matching files";document.querySelectorAll("[data-file]").forEach(e=>e.onclick=()=>select(e.dataset.file))}
 function select(p){chosen=p;$("code").innerHTML='<div class="muted">'+esc(p)+'</div><pre>'+esc(files.get(p))+'</pre>';tree()}
-async function importRepo(fromValue){let raw=(fromValue||$("url").value).trim();$("url").value=raw;let m=raw.match(/(?:https?:\/\/)?(?:www\.)?github\.com\/([^/]+)\/([^/#?]+)/i);if(!m)return msg("Enter a valid GitHub repository URL, e.g. https://github.com/owner/repository");meta={owner:m[1],name:m[2].replace(/\.git$/,""),branch:"main"};saveHistory("https://github.com/"+meta.owner+"/"+meta.name);msg("Connecting to GitHub…");$("state").textContent="Loading…";$("tree").textContent="Loading repository files…";$("code").textContent="Please wait while files are imported…";try{let r=await fetch('https://api.github.com/repos/'+meta.owner+'/'+meta.name);if(!r.ok)throw Error("Repository not found or API rate limit reached.");let d=await r.json();let branch=d.default_branch;meta.branch=branch;let t=await fetch('https://api.github.com/repos/'+meta.owner+'/'+meta.name+'/git/trees/'+branch+'?recursive=1');if(!t.ok)throw Error("Could not read repository tree.");let j=await t.json();files.clear();let list=j.tree.filter(x=>x.type==="blob"&&x.size<500000).slice(0,500);for(let f of list){if(!/\.(html?|css|js|jsx|ts|tsx|json|md|txt|py|java|xml|yml|yaml|toml)$/i.test(f.path)&&!["Dockerfile","Makefile"].includes(f.path))continue;let z=await fetch('https://raw.githubusercontent.com/'+meta.owner+'/'+meta.name+'/'+branch+'/'+f.path);if(z.ok)files.set(f.path,await z.text())} $("repo").textContent=meta.owner+"/"+meta.name;stats();tree();chosen="";renderOnlineTools();$("code").textContent="Select a file from Explorer.";msg("SUCCESS: Imported "+files.size+" readable files from "+meta.owner+"/"+meta.name+". Select Analyze to inspect the project.");}catch(e){$("state").textContent="Error";$("tree").textContent="Import failed. Check the URL and try again.";msg("Import failed: "+e.message)}}
+async function importRepo(fromValue){
+ const input=(fromValue||$("url").value).trim();
+ $("url").value=input;
+ const match=input.match(/(?:https?:\\/\\/)?(?:www\\.)?github\\.com\\/([^/]+)\\/([^/#?]+)/i);
+ if(!match){msg("Invalid GitHub URL. Use https://github.com/owner/repository");return}
+ const owner=decodeURIComponent(match[1]),name=decodeURIComponent(match[2].replace(/\\.git$/i,""));
+ meta={owner,name,branch:""};
+ files.clear();chosen="";
+ $("count").textContent="—";$("size").textContent="—";$("langs").textContent="—";
+ $("state").textContent="Connecting";$("repo").textContent=owner+"/"+name;
+ $("tree").textContent="Connecting to GitHub…";$("code").textContent="Import in progress…";
+ msg("Connecting to GitHub repository "+owner+"/"+name+"…");
+ const fetchWithTimeout=async(url,label,options={})=>{
+   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),18000);
+   try{
+     const response=await fetch(url,{...options,signal:controller.signal,headers:{Accept:"application/vnd.github+json",...(options.headers||{})}});
+     if(!response.ok){
+       let detail="";try{const body=await response.json();detail=body.message||""}catch{}
+       throw Error(label+" failed (HTTP "+response.status+")"+(detail?": "+detail:""));
+     }
+     return response;
+   }catch(err){
+     if(err.name==="AbortError")throw Error(label+" timed out after 18 seconds.");
+     if(err instanceof TypeError)throw Error(label+" network/CORS error. Check internet connection or browser access to GitHub.");
+     throw err;
+   }finally{clearTimeout(timer)}
+ };
+ try{
+   const repoResponse=await fetchWithTimeout("https://api.github.com/repos/"+encodeURIComponent(owner)+"/"+encodeURIComponent(name),"GitHub repository lookup");
+   const repo=await repoResponse.json();
+   if(!repo.default_branch)throw Error("GitHub did not return a default branch for this repository.");
+   const branch=repo.default_branch;meta.branch=branch;
+   msg("Repository found. Reading file tree from branch "+branch+"…");
+   const treeUrl="https://api.github.com/repos/"+encodeURIComponent(owner)+"/"+encodeURIComponent(name)+"/git/trees/"+branch.split("/").map(encodeURIComponent).join("/")+"?recursive=1";
+   const treeResponse=await fetchWithTimeout(treeUrl,"GitHub file-tree request");
+   const treeData=await treeResponse.json();
+   if(!Array.isArray(treeData.tree))throw Error("GitHub returned an invalid file tree.");
+   if(treeData.truncated)msg("GitHub tree is large; importing the first 500 eligible files.");
+   const candidates=treeData.tree.filter(x=>x.type==="blob"&&x.size<500000).slice(0,500)
+     .filter(x=>/\\.(html?|css|js|jsx|ts|tsx|json|md|txt|py|java|xml|yml|yaml|toml|ipynb|php|go|rs|c|cpp|h|hpp)$/i.test(x.path)||["Dockerfile","Makefile"].includes(x.path.split("/").pop()));
+   let failed=0,loaded=0;
+   for(let i=0;i<candidates.length;i++){
+     const file=candidates[i];
+     const rawUrl="https://raw.githubusercontent.com/"+encodeURIComponent(owner)+"/"+encodeURIComponent(name)+"/"+branch.split("/").map(encodeURIComponent).join("/")+"/"+file.path.split("/").map(encodeURIComponent).join("/");
+     try{
+       const response=await fetchWithTimeout(rawUrl,"File download: "+file.path);
+       const content=await response.text();
+       files.set(file.path,content);loaded++;
+     }catch(err){failed++;console.warn("RepoPilot skipped file:",file.path,err.message)}
+     if(i%10===0||i===candidates.length-1)msg("Importing files… "+(i+1)+"/"+candidates.length);
+   }
+   if(!loaded&&candidates.length)throw Error("Repository tree loaded, but no source files could be downloaded. Check raw.githubusercontent.com access or browser network restrictions.");
+   $("repo").textContent=owner+"/"+name;stats();tree();renderOnlineTools();
+   $("code").textContent="Select a file from Explorer to inspect its source.";
+   renderHistory();$("state").textContent="Loaded";
+   msg("SUCCESS: Imported "+loaded+" files from "+owner+"/"+name+(failed?"; "+failed+" file(s) could not be downloaded.":"")+". Select Analyze to inspect the project.");
+ }catch(err){
+   $("state").textContent="Error";
+   $("tree").textContent="Import failed: "+err.message;
+   $("code").textContent="Import failed. See the diagnostic message in the status bar and Explorer.";
+   msg("IMPORT ERROR: "+err.message);
+   console.error("RepoPilot import diagnostic:",err);
+ }
+}
 function analyze(){let names=[...files.keys()],ext={};names.forEach(p=>{let x=p.split(".").pop();ext[x]=(ext[x]||0)+1});let frameworks=[];let all=names.join(" ").toLowerCase();["react","vite","next","vue","angular","django","flask"].forEach(x=>{if(all.includes(x))frameworks.push(x)});$("analysis").innerHTML='<h2>Repository analysis</h2><p>Files inspected: <b>'+names.length+'</b></p><h3>File types</h3>'+Object.entries(ext).map(([k,v])=>'<span class="tag">'+esc(k)+' · '+v+'</span>').join("")+'<h3>Framework hints</h3>'+ (frameworks.join(", ")||"No common framework marker found")+'<p class="muted">Heuristic inspection only. Backend, database, native and compiled projects need their own runtime and are not executed here.</p>'}
 function preview(){
 const p=namesHtml();
