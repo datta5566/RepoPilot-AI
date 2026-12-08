@@ -18,3 +18,5 @@ jobs:
         run: node --check backend/src/server.mjs
       - name: Validate backend package metadata
         run: node -e "const p=require('./backend/package.json'); if(!p.scripts.check) process.exit(1)"
+      - name: Check frontend structure and inline JavaScript syntax
+        run: node scripts/check-frontend.mjs
