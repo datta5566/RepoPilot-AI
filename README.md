@@ -48,3 +48,8 @@ See Architecture, Security, Runtime Support, Tool Discovery, and Deployment docs
 
 ## Secrets
 Never put provider keys, GitHub tokens, API tokens, or other secrets in frontend JavaScript or a public repository.
+
+
+## Release status
+
+The feature branch is under active validation. Do not treat a feature as complete until its automated checks and browser-level acceptance tests pass. Universal execution remains disabled until an isolated worker is deployed and security-reviewed.
