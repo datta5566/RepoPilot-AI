@@ -1,0 +1,20 @@
+name: RepoPilot checks
+on:
+  push:
+    branches: [main, feature/secure-universal-runner]
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check backend JavaScript syntax
+        run: node --check backend/src/server.mjs
+      - name: Validate backend package metadata
+        run: node -e "const p=require('./backend/package.json'); if(!p.scripts.check) process.exit(1)"
