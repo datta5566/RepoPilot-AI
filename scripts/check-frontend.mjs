@@ -10,7 +10,11 @@ for (const id of requiredIds) {
   }
 }
 
-if (!html.includes('data-tab="toolmap"') || !html.includes("function repoToolInventory()")) {\n  throw new Error("Repository Tool Map and inventory logic must be present.");\n}\n\nif (!html.includes('sandbox="allow-scripts"')) {
+if (!html.includes('data-tab="toolmap"') || !html.includes("function repoToolInventory()")) {
+  throw new Error("Repository Tool Map and inventory logic must be present.");
+}
+
+if (!html.includes('sandbox="allow-scripts"')) {
   throw new Error("Preview iframe must retain its sandbox attribute.");
 }
 
