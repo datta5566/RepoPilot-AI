@@ -1,31 +1,41 @@
-# Deployment Checklist
+# GitHub-Native Deployment and Execution Boundaries
 
-## Current backend scaffold
+## Static website deployment
 
-The API currently provides a health endpoint and an authenticated placeholder job endpoint. Job submission deliberately returns HTTP 503 with `EXECUTION_NOT_CONFIGURED`. This is intentional: it prevents the product from pretending to run untrusted code before an isolated worker exists.
+The repository includes `.github/workflows/pages.yml`. It prepares the static `index.html` site and deploys it to GitHub Pages only from the `main` branch. The workflow is present on the development branch; it will not publish until the reviewed changes are merged into `main` and Pages is configured.
 
-## Deploy API scaffold
+### One-time repository setting
 
-1. Provision a dedicated Linux VM or container host. Do not deploy the execution worker on the same host as personal files or production databases.
-2. Install Docker Engine and the Compose plugin from the official vendor instructions.
-3. Copy `.env.example` to an environment file outside Git; generate a long random `REPOPILOT_API_TOKEN` and set the exact `ALLOWED_ORIGIN`.
-4. Run `docker compose build` and `docker compose up -d`.
-5. Place a TLS reverse proxy in front of the API. Do not expose port 8080 publicly; Compose binds it to loopback.
-6. Verify `GET /health`. The response must state execution is disabled.
-7. Verify unauthenticated `POST /api/v1/jobs` is rejected and authenticated job submission returns `503 EXECUTION_NOT_CONFIGURED`.
-8. Keep logs, secrets, backups, and environment files out of the public repository.
+1. Open repository **Settings → Pages**.
+2. Under **Build and deployment → Source**, select **GitHub Actions**.
+3. Merge the reviewed PR into `main`.
+4. Open the **Actions** tab and inspect the **Deploy RepoPilot AI to GitHub Pages** run.
+5. Use the site URL shown by the successful deployment. Do not assume a URL before GitHub reports it.
 
-## Before enabling any code execution
+GitHub Pages serves static files. It does not run a persistent backend or Docker daemon.
 
-A separate worker service must be implemented and independently tested with disposable per-job isolation, non-root execution, no host mounts, no Docker socket, network disabled by default, CPU/RAM/PID/disk/time/output quotas, syscall restrictions, cancellation, TTL cleanup, ownership checks, audit logs, and secret redaction. Containers alone may not be sufficient for hostile multi-tenant workloads; evaluate microVM isolation.
+## GitHub Actions CI
 
-Do not expose a terminal endpoint or arbitrary command parameter. The API must accept only validated repository references and a strict runtime/command policy. Use argument arrays, not shell string concatenation.
+The `.github/workflows/ci.yml` workflow checks backend JavaScript syntax, package metadata, required frontend elements, the preview iframe sandbox attribute, and inline frontend JavaScript syntax. These are smoke checks, not end-to-end browser tests or proof that every project type works.
 
-## Required secrets and infrastructure
+GitHub-hosted Actions runners are temporary CI environments. They can build/test code as part of an authorized workflow, but they are not a persistent API service that the Pages frontend can call as an interactive terminal.
 
-- A dedicated VM/container host and TLS endpoint.
-- A strong API token stored in the host secret manager.
-- Exact frontend origin.
-- Monitoring, log retention, backups, patching, and incident response ownership.
+## Current API scaffold
 
-These are deployment prerequisites, not values to commit into source control.
+The API currently provides a health endpoint and an authenticated placeholder job endpoint. Job submission deliberately returns HTTP 503 with `EXECUTION_NOT_CONFIGURED`. No repository code is executed by this API.
+
+## What is still required for secure arbitrary execution
+
+A separate worker service and threat-model review are still required before arbitrary untrusted repository code can run. Required controls include disposable per-job isolation, non-root execution, no host mounts, no Docker socket, network disabled by default, CPU/RAM/PID/disk/time/output quotas, syscall restrictions, cancellation, TTL cleanup, ownership checks, audit logs, and secret redaction. Containers alone may not be sufficient for hostile multi-tenant workloads; evaluate microVM isolation.
+
+Do not expose a terminal endpoint or arbitrary command parameter. The system must accept only validated repository references and a strict runtime/command policy. Use argument arrays, not shell string concatenation.
+
+## Security and costs
+
+- Keep workflow permissions least-privilege.
+- Keep secrets in GitHub Actions secrets or a dedicated secret manager; never commit them.
+- Review third-party Actions and pin them to immutable commit SHAs before production use.
+- Check GitHub Actions included minutes, storage, concurrency, and billing for the account.
+- GitHub Pages has published size, bandwidth, and build limits; it is static hosting, not SaaS backend hosting.
+
+These GitHub-native workflows avoid provisioning a separate VPS for the static app and CI checks, but they do not replace a secure persistent execution backend.
