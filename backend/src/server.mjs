@@ -54,7 +54,7 @@ const server = http.createServer(async (req, res) => {
   if (req.method === "GET" && url.pathname === "/health") {
     return send(res, 200, {
       status: "ok",
-      service: "re popilot-ai-api",
+      service: "repopilot-ai-api",
       execution: "disabled",
       message: "Execution remains disabled until an independently isolated worker is configured and security-tested."
     });
