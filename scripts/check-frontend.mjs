@@ -14,9 +14,14 @@ if (!html.includes('sandbox="allow-scripts"')) {
   throw new Error("Preview iframe must retain its sandbox attribute.");
 }
 
-const inlineScripts = [...html.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/gi)]
-  .map(match => match[1])
-  .filter(source => source.trim().length > 0);
+const inlineScripts = html.split("<script").slice(1).map(chunk => {
+  const close = chunk.indexOf("</script>");
+  const open = chunk.indexOf(">");
+  if (close < 0 || open < 0 || open > close) return null;
+  const attributes = chunk.slice(0, open).toLowerCase();
+  if (attributes.includes("src=")) return null;
+  return chunk.slice(open + 1, close);
+}).filter(source => source && source.trim().length > 0);
 
 if (inlineScripts.length === 0) {
   throw new Error("No inline application script found.");
