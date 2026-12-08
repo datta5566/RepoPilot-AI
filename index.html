@@ -46,23 +46,49 @@ function msg(t){$("status").textContent=t}function esc(s){return String(s).repla
 function stats(){let n=[...files.keys()],bytes=[...files.values()].reduce((a,x)=>a+x.length,0),l=[...new Set(n.map(x=>x.split(".").pop().toLowerCase()).filter(x=>["html","css","js","ts","py","java","jsx","tsx","json"].includes(x)))];$("count").textContent=n.length;$("size").textContent=(bytes/1024).toFixed(1)+" KB";$("langs").textContent=l.join(", ")||"—";$("state").textContent="Loaded"}
 function tree(){let q=$("filter").value.toLowerCase();$("tree").innerHTML=[...files.keys()].filter(x=>x.toLowerCase().includes(q)).sort().map(x=>'<div class="file '+(x===chosen?"active":"")+'" data-file="'+esc(x)+'">📄 '+esc(x)+'</div>').join("")||"No matching files";document.querySelectorAll("[data-file]").forEach(e=>e.onclick=()=>select(e.dataset.file))}
 function select(p){chosen=p;$("code").innerHTML='<div class="muted">'+esc(p)+'</div><pre>'+esc(files.get(p))+'</pre>';tree()}
-async function importRepo(fromValue){let raw=(fromValue||$("url").value).trim();$("url").value=raw;let m=raw.match(/(?:https?:\/\/)?(?:www\.)?github\.com\/([^/]+)\/([^/#?]+)/i);if(!m)return msg("Enter a valid GitHub repository URL, e.g. https://github.com/owner/repository");meta={owner:m[1],name:m[2].replace(/\.git$/,"")};saveHistory("https://github.com/"+meta.owner+"/"+meta.name);msg("Connecting to GitHub…");$("state").textContent="Loading…";$("tree").textContent="Loading repository files…";$("code").textContent="Please wait while files are imported…";try{let r=await fetch('https://api.github.com/repos/'+meta.owner+'/'+meta.name);if(!r.ok)throw Error("Repository not found or API rate limit reached.");let d=await r.json();let branch=d.default_branch;let t=await fetch('https://api.github.com/repos/'+meta.owner+'/'+meta.name+'/git/trees/'+branch+'?recursive=1');if(!t.ok)throw Error("Could not read repository tree.");let j=await t.json();files.clear();let list=j.tree.filter(x=>x.type==="blob"&&x.size<500000).slice(0,500);for(let f of list){if(!/\.(html?|css|js|jsx|ts|tsx|json|md|txt|py|java|xml|yml|yaml|toml)$/i.test(f.path)&&!["Dockerfile","Makefile"].includes(f.path))continue;let z=await fetch('https://raw.githubusercontent.com/'+meta.owner+'/'+meta.name+'/'+branch+'/'+f.path);if(z.ok)files.set(f.path,await z.text())} $("repo").textContent=meta.owner+"/"+meta.name;stats();tree();chosen="";$("code").textContent="Select a file from Explorer.";msg("SUCCESS: Imported "+files.size+" readable files from "+meta.owner+"/"+meta.name+". Select Analyze to inspect the project.");}catch(e){$("state").textContent="Error";$("tree").textContent="Import failed. Check the URL and try again.";msg("Import failed: "+e.message)}}
+async function importRepo(fromValue){let raw=(fromValue||$("url").value).trim();$("url").value=raw;let m=raw.match(/(?:https?:\/\/)?(?:www\.)?github\.com\/([^/]+)\/([^/#?]+)/i);if(!m)return msg("Enter a valid GitHub repository URL, e.g. https://github.com/owner/repository");meta={owner:m[1],name:m[2].replace(/\.git$/,""),branch:"main"};saveHistory("https://github.com/"+meta.owner+"/"+meta.name);msg("Connecting to GitHub…");$("state").textContent="Loading…";$("tree").textContent="Loading repository files…";$("code").textContent="Please wait while files are imported…";try{let r=await fetch('https://api.github.com/repos/'+meta.owner+'/'+meta.name);if(!r.ok)throw Error("Repository not found or API rate limit reached.");let d=await r.json();let branch=d.default_branch;meta.branch=branch;let t=await fetch('https://api.github.com/repos/'+meta.owner+'/'+meta.name+'/git/trees/'+branch+'?recursive=1');if(!t.ok)throw Error("Could not read repository tree.");let j=await t.json();files.clear();let list=j.tree.filter(x=>x.type==="blob"&&x.size<500000).slice(0,500);for(let f of list){if(!/\.(html?|css|js|jsx|ts|tsx|json|md|txt|py|java|xml|yml|yaml|toml)$/i.test(f.path)&&!["Dockerfile","Makefile"].includes(f.path))continue;let z=await fetch('https://raw.githubusercontent.com/'+meta.owner+'/'+meta.name+'/'+branch+'/'+f.path);if(z.ok)files.set(f.path,await z.text())} $("repo").textContent=meta.owner+"/"+meta.name;stats();tree();chosen="";$("code").textContent="Select a file from Explorer.";msg("SUCCESS: Imported "+files.size+" readable files from "+meta.owner+"/"+meta.name+". Select Analyze to inspect the project.");}catch(e){$("state").textContent="Error";$("tree").textContent="Import failed. Check the URL and try again.";msg("Import failed: "+e.message)}}
 function analyze(){let names=[...files.keys()],ext={};names.forEach(p=>{let x=p.split(".").pop();ext[x]=(ext[x]||0)+1});let frameworks=[];let all=names.join(" ").toLowerCase();["react","vite","next","vue","angular","django","flask"].forEach(x=>{if(all.includes(x))frameworks.push(x)});$("analysis").innerHTML='<h2>Repository analysis</h2><p>Files inspected: <b>'+names.length+'</b></p><h3>File types</h3>'+Object.entries(ext).map(([k,v])=>'<span class="tag">'+esc(k)+' · '+v+'</span>').join("")+'<h3>Framework hints</h3>'+ (frameworks.join(", ")||"No common framework marker found")+'<p class="muted">Heuristic inspection only. Backend, database, native and compiled projects need their own runtime and are not executed here.</p>'}
 function preview(){
-let p=namesHtml();
-if(!p){$("frame").classList.add("hidden");$("viewmsg").textContent="No HTML entry file found. Use Run Project for supported cloud runtimes.";msg("No HTML entry file found.");return}
+const p=namesHtml();
+if(!p){$("frame").classList.add("hidden");$("viewmsg").textContent="No HTML entry file found. Choose a project with an HTML entry file or use Run Project.";msg("No HTML entry file found.");return}
 $("frame").classList.remove("hidden");
-const norm=(base,rel)=>{if(/^(https?:|data:|blob:|\/\/|#)/i.test(rel))return rel;let a=base.split("/").slice(0,-1).concat(rel.split("/")),o=[];for(let x of a){if(!x||x===".")continue;if(x==="..")o.pop();else o.push(x)}return o.join("/")};
-let doc=document.implementation.createHTMLDocument("preview");
-doc.documentElement.innerHTML=files.get(p).replace(/<!doctype[^>]*>/i,"");
+const baseURL="https://raw.githubusercontent.com/"+meta.owner+"/"+(meta.name||"")+"/"+(meta.branch||"HEAD")+"/";
+const norm=(base,rel)=>{try{if(/^(https?:|data:|blob:|\/\/|#|javascript:|mailto:)/i.test(rel))return rel;let u=new URL(rel,"https://repo.local/"+base);return decodeURIComponent(u.pathname.replace(/^\/+/,""))}catch(e){return rel}};
+const raw=(path)=>baseURL+path.split("/").map(encodeURIComponent).join("/");
+const doc=new DOMParser().parseFromString(files.get(p),"text/html");
 if(!doc.querySelector('meta[name="viewport"]')){let m=doc.createElement("meta");m.name="viewport";m.content="width=device-width, initial-scale=1";doc.head.prepend(m)}
-let embedded=0;
-doc.querySelectorAll('link[rel~="stylesheet"][href]').forEach(el=>{let href=el.getAttribute("href"),path=norm(p,href),css=files.get(path);if(css!==undefined&&!/^https?:/i.test(href)){let st=doc.createElement("style");st.textContent=css;el.replaceWith(st);embedded++}});
-doc.querySelectorAll("script[src]").forEach(el=>{let src=el.getAttribute("src"),path=norm(p,src),js=files.get(path);if(js!==undefined&&!/^https?:/i.test(src)){let st=doc.createElement("script");st.textContent=js;el.replaceWith(st);embedded++}});
-doc.querySelectorAll("img[src],source[src]").forEach(el=>{let src=el.getAttribute("src"),path=norm(p,src);if(files.has(path))el.src="https://raw.githubusercontent.com/"+meta.owner+"/"+meta.name+"/HEAD/"+path});
-let extra=doc.createElement("style");extra.textContent="html,body{max-width:100%;}img,video,iframe{max-width:100%;}";doc.head.append(extra);
+let embedded=0,external=0;
+doc.querySelectorAll('link[rel~="stylesheet"][href]').forEach(el=>{
+ const href=el.getAttribute("href");if(!href||/^(https?:|\/\/)/i.test(href)){external++;return}
+ const path=norm(p,href),css=files.get(path);
+ if(css!==undefined){
+  const style=doc.createElement("style");
+  style.textContent=css.replace(/url\(\s*(['"]?)(?!data:|https?:|\/\/|#)([^)'"]+)\1\s*\)/gi,(m,q,u)=>"url('"+raw(norm(path,u.trim()))+"')");
+  el.replaceWith(style);embedded++;
+ }else{el.href=raw(path);external++}
+});
+doc.querySelectorAll("script[src]").forEach(el=>{
+ const src=el.getAttribute("src");if(!src||/^(https?:|\/\/)/i.test(src)){external++;return}
+ const path=norm(p,src),js=files.get(path);
+ if(js!==undefined){const script=doc.createElement("script");script.textContent=js;el.replaceWith(script);embedded++}
+ else{el.src=raw(path);external++}
+});
+doc.querySelectorAll("[src]").forEach(el=>{
+ if(el.tagName==="SCRIPT"||el.tagName==="LINK")return;
+ const src=el.getAttribute("src");if(!src||/^(https?:|data:|blob:|\/\/|#)/i.test(src))return;
+ el.setAttribute("src",raw(norm(p,src)));external++;
+});
+doc.querySelectorAll("[srcset]").forEach(el=>{
+ const set=el.getAttribute("srcset");if(!set)return;
+ el.setAttribute("srcset",set.split(",").map(item=>{let bits=item.trim().split(/\s+/);bits[0]=/^(https?:|data:|\/\/)/i.test(bits[0])?bits[0]:raw(norm(p,bits[0]));return bits.join(" ")}).join(", "));
+});
+doc.querySelectorAll("[style]").forEach(el=>{
+ el.setAttribute("style",el.getAttribute("style").replace(/url\(\s*(['"]?)(?!data:|https?:|\/\/|#)([^)'"]+)\1\s*\)/gi,(m,q,u)=>"url('"+raw(norm(p,u.trim()))+"')"));
+});
+doc.querySelectorAll("a[href]").forEach(el=>{let h=el.getAttribute("href");if(h&&!/^(https?:|mailto:|tel:|#|javascript:)/i.test(h))el.href=raw(norm(p,h))});
+let guard=doc.createElement("style");guard.textContent="html,body{max-width:100%;}img,video,iframe{max-width:100%;}";doc.head.append(guard);
 $("frame").srcdoc="<!doctype html>\n"+doc.documentElement.outerHTML;
-$("viewmsg").textContent="Preview: "+p+" · "+embedded+" local CSS/JS assets embedded. Public image assets load from GitHub.";
+$("viewmsg").textContent="Preview: "+p+" · "+embedded+" local CSS/JS files loaded; "+external+" external or binary assets linked from GitHub.";
 }
 function namesHtml(){let a=[...files.keys()];return a.find(x=>x.split("/").pop().toLowerCase()==="index.html")||a.find(x=>/\.html?$/i.test(x))}
 function detectRuntime(){let names=[...files.keys()],pkg=files.get(names.find(x=>x.split("/").pop()==="package.json")||"")||"",py=names.find(x=>/\.py$/i.test(x)),html=namesHtml(),java=names.some(x=>/\.java$/i.test(x)),cpp=names.some(x=>/\.(c|cc|cpp|h|hpp)$/i.test(x)),php=names.some(x=>/\.php$/i.test(x)),go=names.some(x=>/\.go$/i.test(x)),rust=names.some(x=>/\.rs$/i.test(x));let kind="unknown",detail="No supported entry point detected.";if(pkg){let p={};try{p=JSON.parse(pkg)}catch{};let deps={...(p.dependencies||{}),...(p.devDependencies||{})};if(deps.vite)kind="vite";else if(deps.next)kind="next";else if(deps.react)kind="react";else kind="node";detail="package.json detected: "+kind.toUpperCase()+". Scripts: "+Object.keys(p.scripts||{}).join(", ")}else if(py){kind="python";detail="Python source detected: "+py}else if(html){kind="html";detail="Static HTML entry point: "+html}else if(java){kind="java";detail="Java source detected."}else if(cpp){kind="cpp";detail="C/C++ source detected."}else if(php){kind="php";detail="PHP source detected."}else if(go){kind="go";detail="Go source detected."}else if(rust){kind="rust";detail="Rust source detected."}return {kind,detail,py,html}}
